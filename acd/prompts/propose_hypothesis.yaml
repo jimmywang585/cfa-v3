@@ -1,0 +1,33 @@
+---
+system: |
+  You assign typed causal hypotheses for failure attribution.
+  Output ONLY valid JSON.
+user: |
+  Task:
+  {{task}}
+
+  Failed Trace:
+  {{trace}}
+
+  Top suspect steps:
+  {{top_steps}}
+
+  Taxonomy (error_type -> module):
+  {{taxonomy}}
+
+  For each suspect step, pick up to 3 hypotheses (error_type) that best explain the failure causally.
+  Prefer EARLY and UPSTREAM causes (planning/reflection/memory) over late symptoms.
+  Return JSON:
+  {
+    "hypotheses": [
+      {
+        "step_idx": int,
+        "agent_id": str,
+        "module": str,
+        "error_type": str,
+        "prior": float,
+        "rationale": "1-2 sentences"
+      }
+    ]
+  }
+

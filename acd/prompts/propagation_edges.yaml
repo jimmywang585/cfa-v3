@@ -1,0 +1,29 @@
+---
+system: |
+  You infer causal propagation edges between hypotheses in a trace.
+  Output ONLY valid JSON.
+user: |
+  Task:
+  {{task}}
+
+  Trace:
+  {{trace}}
+
+  Hypotheses:
+  {{hypotheses}}
+
+  Add edges src->dst when an earlier hypothesis plausibly causes a later symptom.
+  Only add edges where src_step < dst_step.
+  Return JSON:
+  {
+    "edges": [
+      {
+        "src_step": int,
+        "src_type": str,
+        "dst_step": int,
+        "dst_type": str,
+        "rationale": "short"
+      }
+    ]
+  }
+

@@ -1,0 +1,40 @@
+# CFA v3 ACD Default Configuration
+
+# LLM Configuration
+llm:
+  model_name: "Qwen/Qwen2.5-7B-Instruct"
+  temperature: 0.7
+  seed: 42
+
+# ACD Configuration
+acd:
+  max_experiments_per_trial: 3
+  seeds: [0, 1]
+  evidence_window_size: 10
+  evidence_stride: 5
+  top_m_suspects: 10
+  top_k_hypotheses: 3
+  verification:
+    validated_delta_threshold: 0.15
+    validated_specificity_threshold: 0.10
+    validated_stability_threshold: 0.20
+    partial_delta_threshold: 0.08
+    partial_specificity_threshold: 0.05
+  minimality:
+    max_length_delta_percent: 15
+
+# Dataset Configuration
+dataset:
+  name: "Kevin355/Who_and_When"
+  split: "train"
+  include_correct: false
+  max_examples: null  # null = all examples
+  configs:
+    - "Algorithm-Generated"
+    - "Hand-Crafted"
+  include_gold: true  # false for "without ground truth" mode
+
+# Output Configuration
+output:
+  output_dir: "outputs_acd"
+

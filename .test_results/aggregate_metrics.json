@@ -1,0 +1,24 @@
+{
+  "who_when": {
+    "agent_acc": 0.3,
+    "exact_step_acc": 0.4,
+    "within_1_acc": 0.4,
+    "within_3_acc": 0.7,
+    "within_5_acc": 1.0,
+    "total_with_gold": 10
+  },
+  "verification": {
+    "validated_rate": 0.0,
+    "partially_validated_rate": 0.0,
+    "refuted_rate": 0.0,
+    "inconclusive_rate": 1.0,
+    "placebo_pass_rate": 0.0,
+    "total_verified": 10
+  },
+  "cost": {
+    "replays_per_example": 0.0,
+    "tokens_per_example": 0.0,
+    "time_per_example": 152.22854633331298,
+    "total_examples": 10
+  }
+}

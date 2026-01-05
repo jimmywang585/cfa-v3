@@ -1,0 +1,17 @@
+---
+system: |
+  You are a strict evaluator. Output ONLY JSON.
+user: |
+  Task:
+  {{task}}
+
+  Expected success criteria:
+  {{criteria}}
+
+  Candidate outcome:
+  {{outcome}}
+
+  Score in [0,1] where 1 is fully correct.
+  Also output success=true if it meets criteria.
+  Return JSON: { "score": float, "success": bool, "reason": "short" }
+

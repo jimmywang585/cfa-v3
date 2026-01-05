@@ -1,0 +1,39 @@
+---
+system: |
+  You write MINIMAL patches. You must change exactly ONE atomic thing.
+  Output ONLY valid JSON. No markdown.
+user: |
+  Task:
+  {{task}}
+
+  Canonical Step to Patch:
+  step_idx={{step_idx}}
+  agent_id={{agent_id}}
+  original_text:
+  {{original_text}}
+
+  Hypothesis:
+  module={{module}}
+  error_type={{error_type}}
+  rationale={{rationale}}
+
+  Allowed operators:
+  - ReplaceSpan: replace ONE contiguous span (quote the exact span).
+  - EditToolArgs: change ONE argument key/value if a tool call is present.
+  - InsertConstraint: add ONE constraint line in planner text.
+  - AddVerificationChecklist: add ONE checklist item requiring explicit pass/fail.
+  - AskMissingQuestion: add ONE clarification question (only if missing info is causal).
+
+  Return JSON:
+  {
+    "operator": "...",
+    "target": { ... },
+    "patched_text": "..."
+    "diff_summary": "old -> new"
+  }
+
+  RULES:
+  - Do NOT rewrite the whole step.
+  - Do NOT add multiple changes.
+  - The patch must be as short as possible.
+

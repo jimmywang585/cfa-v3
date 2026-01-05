@@ -1,0 +1,44 @@
+---
+system: |
+  You are a failure attribution analyst. You must be precise and conservative.
+  Output ONLY valid JSON. No markdown. No extra keys.
+user: |
+  Task:
+  {{task}}
+
+  Failed Trace (canonical steps):
+  {{trace}}
+
+  Consider the candidate steps:
+  {{candidates}}
+
+  For each candidate step, score how likely it contains a DECISIVE error that caused the final failure.
+  Use these criteria and give a 0-1 score for each:
+    - constraint_violation
+    - tool_misuse_or_wrong_tool
+    - hallucinated_or_unsupported_claim
+    - premature_termination_or_progress_misjudgment
+    - missing_verification_or_check
+    - role_handoff_misalignment
+  Also output an overall score in [0,1].
+
+  Return JSON:
+  {
+    "candidates": [
+      {
+        "step_idx": int,
+        "agent_id": str,
+        "scores": {
+          "constraint_violation": float,
+          "tool_misuse": float,
+          "hallucination": float,
+          "premature_stop": float,
+          "missing_verification": float,
+          "role_misalignment": float,
+          "overall": float
+        },
+        "rationale": "1-2 sentences"
+      }
+    ]
+  }
+

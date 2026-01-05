@@ -1,0 +1,12 @@
+---
+system: |
+  You generate a SEMANTICALLY EQUIVALENT placebo edit. Output ONLY JSON.
+user: |
+  Original step:
+  {{original_text}}
+
+  Produce a placebo edit that preserves meaning and decisions exactly.
+  Only minor formatting, reordering, or trivial paraphrase allowed.
+  Return JSON:
+  { "patched_text": "...", "diff_summary": "..." }
+

@@ -1,0 +1,10 @@
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":1,"score":0.08533674259065845,"evidence":{"coarse_score":0,"fine_scores":{}}}
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":2,"score":0.08533674259065845,"evidence":{"coarse_score":0,"fine_scores":{}}}
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":3,"score":0.08533674259065845,"evidence":{"coarse_score":0,"fine_scores":{"constraint_violation":0,"tool_misuse":0,"hallucination":0,"premature_stop":0,"missing_verification":0,"role_misalignment":0,"overall":0}}}
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":4,"score":0.08533674259065845,"evidence":{"coarse_score":0,"fine_scores":{}}}
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":5,"score":0.08533674259065845,"evidence":{"coarse_score":0,"fine_scores":{}}}
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":6,"score":0.08533674259065845,"evidence":{"coarse_score":0,"fine_scores":{"constraint_violation":0,"tool_misuse":0,"hallucination":0,"premature_stop":0,"missing_verification":0,"role_misalignment":0,"overall":0}}}
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":7,"score":0.08533674259065845,"evidence":{"coarse_score":0,"fine_scores":{}}}
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":8,"score":0.08533674259065845,"evidence":{"coarse_score":0,"fine_scores":{}}}
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":9,"score":0.08533674259065845,"evidence":{"coarse_score":0,"fine_scores":{}}}
+{"example_id":"0512426f-4d28-49f0-be77-06d05daec096","trial_id":1,"step_idx":10,"score":0.23196931668407392,"evidence":{"coarse_score":0,"fine_scores":{"constraint_violation":0,"tool_misuse":0,"hallucination":0,"premature_stop":1,"missing_verification":0,"role_misalignment":0,"overall":1}}}
