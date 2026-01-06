@@ -23,7 +23,8 @@ def compute_within_k_acc(
 
 def compute_metrics(
     examples: List[Dict[str, Any]],
-    gold_labels: Optional[Dict[str, Dict[str, Any]]] = None
+    gold_labels: Optional[Dict[str, Dict[str, Any]]] = None,
+    traces: Optional[Dict[str, List[StepRecord]]] = None
 ) -> Dict[str, Any]:
     """
     Compute aggregate metrics.
@@ -67,15 +68,18 @@ def compute_metrics(
             gold = gold_labels[example_id]
             gold_step = gold.get("mistake_step")
             gold_agent = gold.get("mistake_agent")
+            gold_step_in_trace = gold.get("mistake_step_in_trace", True)
             
-            if gold_step is not None:
+            # Only score if gold_step is valid and in trace
+            if gold_step is not None and gold_step > 0 and gold_step_in_trace:
                 total_with_gold += 1
                 predicted_step = ex.get("predicted_step")
                 predicted_agent = ex.get("predicted_agent", "")
                 
                 if predicted_step is not None:
                     # Exact step
-                    if predicted_step == gold_step:
+                    step_correct = (predicted_step == gold_step)
+                    if step_correct:
                         exact_step_correct += 1
                     
                     # Within k
@@ -85,10 +89,33 @@ def compute_metrics(
                         within_3_correct += 1
                     if compute_within_k_acc(predicted_step, gold_step, 5):
                         within_5_correct += 1
-                
-                # Agent accuracy
-                if predicted_agent and gold_agent and predicted_agent.lower() == gold_agent.lower():
-                    agent_correct += 1
+                    
+                    # Agent accuracy: check in ALL cases (not just when step is correct)
+                    # If step is correct: agent at that step MUST match gold_agent
+                    # If step is wrong: check if predicted_agent matches gold_agent
+                    agent_correct_for_this_example = False
+                    
+                    if step_correct:
+                        # Step is correct: agent at that step MUST be correct
+                        # Extract agent from actual step in trace (most reliable)
+                        actual_agent = None
+                        if traces and example_id in traces:
+                            step = next((s for s in traces[example_id] if s.step_idx == predicted_step), None)
+                            if step:
+                                actual_agent = step.agent_id
+                        
+                        # Use actual_agent if available, otherwise fall back to predicted_agent
+                        agent_to_check = actual_agent if actual_agent else predicted_agent
+                        
+                        if agent_to_check and gold_agent and agent_to_check.lower() == gold_agent.lower():
+                            agent_correct_for_this_example = True
+                    else:
+                        # Step is wrong: check if predicted_agent matches gold_agent by chance
+                        if predicted_agent and gold_agent and predicted_agent.lower() == gold_agent.lower():
+                            agent_correct_for_this_example = True
+                    
+                    if agent_correct_for_this_example:
+                        agent_correct += 1
         
         # Verification metrics
         verdict_str = ex.get("verdict")

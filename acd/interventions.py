@@ -12,6 +12,7 @@ from .schemas import (
 from .utils.prompt_loader import load_prompt, render_template
 from .utils.json_parser import parse_llm_json, JSONParseResult
 from .utils.patch_applier import apply_patch, ensure_string
+from .utils.traceback_detector import check_rewrite_introduces_errors
 
 logger = logging.getLogger(__name__)
 
@@ -276,6 +277,31 @@ def compile_patch(
         return PatchCompilationResult(
             success=False,
             error_code="patch_apply_failed",
+            error_detail=error_msg,
+            raw_response=raw_response_text[:500],
+            parse_result=parse_result
+        )
+    
+    # Check if rewrite introduces NEW traceback/error patterns
+    has_new_errors, error_pattern = check_rewrite_introduces_errors(original_text, full_patched_text)
+    if has_new_errors:
+        error_msg = f"Rewrite introduces new error patterns: {error_pattern}"
+        logger.warning(f"[{step.example_id}] {error_msg}")
+        return PatchCompilationResult(
+            success=False,
+            error_code=InconclusiveReason.INTRODUCES_ERRORS.value,
+            error_detail=error_msg,
+            raw_response=raw_response_text[:500],
+            parse_result=parse_result
+        )
+    
+    # Check if patch is effectively identical to original (NO_EFFECT)
+    if full_patched_text.strip() == original_text.strip():
+        error_msg = "Patch produces identical text to original (no effect)"
+        logger.warning(f"[{step.example_id}] {error_msg}")
+        return PatchCompilationResult(
+            success=False,
+            error_code=InconclusiveReason.SKIPPED_NO_EFFECT.value,
             error_detail=error_msg,
             raw_response=raw_response_text[:500],
             parse_result=parse_result

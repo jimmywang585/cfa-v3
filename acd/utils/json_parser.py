@@ -16,6 +16,9 @@ class JSONParseResult:
         self.parsed = parsed
         self.raw_response = raw_response
         self.error = error
+        self.parse_strategy: Optional[str] = None
+        self.extracted_span: Optional[str] = None
+        self.json_valid: bool = False
 
 
 def extract_balanced_json(text: str) -> Optional[str]:
@@ -85,18 +88,26 @@ def parse_llm_json(
     example_id: str = "unknown"
 ) -> Tuple[Optional[Dict[str, Any]], JSONParseResult]:
     """
-    Robustly parse JSON from LLM response.
+    Robustly parse JSON from LLM response with detailed logging.
     
     Returns:
-        (parsed_dict, parse_result)
+        (parsed_dict, parse_result) where parse_result includes parse_strategy and json_valid
     """
     raw_response = response_text.strip()
+    parse_strategy = None
+    extracted_span = None
     
     # Strategy 1: Try parsing the entire response
     try:
         parsed = json.loads(raw_response)
         if isinstance(parsed, dict):
-            return parsed, JSONParseResult(True, parsed, raw_response)
+            parse_strategy = "direct_parse"
+            extracted_span = raw_response
+            result = JSONParseResult(True, parsed, raw_response)
+            result.parse_strategy = parse_strategy
+            result.extracted_span = extracted_span
+            result.json_valid = True
+            return parsed, result
     except json.JSONDecodeError:
         pass
     
@@ -106,7 +117,13 @@ def parse_llm_json(
         try:
             parsed = json.loads(balanced_json)
             if isinstance(parsed, dict):
-                return parsed, JSONParseResult(True, parsed, raw_response)
+                parse_strategy = "balanced_brace_matching"
+                extracted_span = balanced_json
+                result = JSONParseResult(True, parsed, raw_response)
+                result.parse_strategy = parse_strategy
+                result.extracted_span = extracted_span
+                result.json_valid = True
+                return parsed, result
         except json.JSONDecodeError:
             pass
     
@@ -116,7 +133,13 @@ def parse_llm_json(
         try:
             parsed = json.loads(code_block_json)
             if isinstance(parsed, dict):
-                return parsed, JSONParseResult(True, parsed, raw_response)
+                parse_strategy = "code_block_extraction"
+                extracted_span = code_block_json
+                result = JSONParseResult(True, parsed, raw_response)
+                result.parse_strategy = parse_strategy
+                result.extracted_span = extracted_span
+                result.json_valid = True
+                return parsed, result
         except json.JSONDecodeError:
             pass
     
@@ -128,12 +151,22 @@ def parse_llm_json(
     try:
         parsed = json.loads(repaired)
         if isinstance(parsed, dict):
-            return parsed, JSONParseResult(True, parsed, raw_response)
+            parse_strategy = "trailing_comma_repair"
+            extracted_span = repaired
+            result = JSONParseResult(True, parsed, raw_response)
+            result.parse_strategy = parse_strategy
+            result.extracted_span = extracted_span
+            result.json_valid = True
+            return parsed, result
     except json.JSONDecodeError:
         pass
     
     # All strategies failed
     error_msg = f"Failed to parse JSON from {method_name} response"
+    parse_strategy = "failed_all_strategies"
+    result = JSONParseResult(False, None, raw_response, error_msg)
+    result.parse_strategy = parse_strategy
+    result.json_valid = False
     logger.warning(f"[{example_id}] {error_msg}")
-    return None, JSONParseResult(False, None, raw_response, error_msg)
+    return None, result
 

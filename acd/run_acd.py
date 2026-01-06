@@ -174,6 +174,8 @@ def process_example(
         
         # Initialize tested set
         tested_hypotheses = set()
+        no_effect_count = 0
+        total_candidates = 0
         
         # Experiment loop
         stage_reached = "patch"
@@ -237,6 +239,30 @@ def process_example(
             
             if not patch_result.success:
                 error_code = patch_result.error_code or InconclusiveReason.PATCH_INVALID.value
+                
+                # If NO_EFFECT, skip replay but continue to next candidate
+                if error_code == InconclusiveReason.SKIPPED_NO_EFFECT.value:
+                    total_candidates += 1
+                    no_effect_count += 1
+                    logger.info(
+                        f"[{example_id}] Patch has no effect (identical to original), skipping replay"
+                    )
+                    if debug_logger:
+                        debug_logger.log_event(
+                            stage="llm_patch_parsed",
+                            example_id=example_id,
+                            status="skipped",
+                            trial_id=trial.trial_id,
+                            experiment_id=exp_num + 1,
+                            step_id=step.step_idx,
+                            error_code=error_code,
+                            error_detail=patch_result.error_detail
+                        )
+                    # Don't set inconclusive_reason for NO_EFFECT - try next candidate
+                    continue
+                
+                total_candidates += 1
+                
                 logger.warning(
                     f"[{example_id}] Patch compilation failed: {error_code}\n"
                     f"  Detail: {patch_result.error_detail}\n"
@@ -251,7 +277,9 @@ def process_example(
                         experiment_id=exp_num + 1,
                         step_id=step.step_idx,
                         error_code=error_code,
-                        error_detail=patch_result.error_detail
+                        error_detail=patch_result.error_detail,
+                        parse_strategy=getattr(patch_result.parse_result, 'parse_strategy', None) if patch_result.parse_result else None,
+                        json_valid=getattr(patch_result.parse_result, 'json_valid', False) if patch_result.parse_result else False
                     )
                 if inconclusive_reason is None:
                     inconclusive_reason = error_code
@@ -435,12 +463,37 @@ def process_example(
         # Stop if we found a validated hypothesis
         if validated_hypothesis:
             break
+        
+        # Check if all candidates were NO_EFFECT
+        if total_candidates > 0 and no_effect_count == total_candidates:
+            logger.warning(
+                f"[{example_id}] All {total_candidates} candidates had NO_EFFECT "
+                f"(identical to original). This will be marked in run summary."
+            )
+            if inconclusive_reason is None:
+                inconclusive_reason = InconclusiveReason.SKIPPED_NO_EFFECT.value
     
     # Choose final attribution
     stage_reached = "done"
+    best_verification = None
+    if all_verification_results:
+        # Find best verification result (prefer Validated > PartiallyValidated > Refuted > Inconclusive)
+        verdict_priority = {
+            VerificationVerdict.VALIDATED: 4,
+            VerificationVerdict.PARTIALLY_VALIDATED: 3,
+            VerificationVerdict.REFUTED: 2,
+            VerificationVerdict.INCONCLUSIVE: 1
+        }
+        best_verification = max(
+            all_verification_results,
+            key=lambda v: verdict_priority.get(v.verdict, 0)
+        )
+    
     if validated_hypothesis:
         final_step = validated_hypothesis.step_idx
-        final_agent = validated_hypothesis.agent_id
+        # Extract agent_id from actual step, not hypothesis (more reliable)
+        step = next((s for s in steps if s.step_idx == validated_hypothesis.step_idx), None)
+        final_agent = step.agent_id if step else validated_hypothesis.agent_id
         final_type = validated_hypothesis.error_type.value
         final_verdict = VerificationVerdict.VALIDATED.value
         inconclusive_reason = None
@@ -449,9 +502,15 @@ def process_example(
         if all_hypotheses:
             best_hyp = max(all_hypotheses, key=lambda h: h.posterior)
             final_step = best_hyp.step_idx
-            final_agent = best_hyp.agent_id
+            # Extract agent_id from actual step, not hypothesis (more reliable)
+            step = next((s for s in steps if s.step_idx == best_hyp.step_idx), None)
+            final_agent = step.agent_id if step else best_hyp.agent_id
             final_type = best_hyp.error_type.value
-            final_verdict = VerificationVerdict.INCONCLUSIVE.value  # Not validated
+            # Use best verification verdict if available, otherwise INCONCLUSIVE
+            if best_verification:
+                final_verdict = best_verification.verdict.value
+            else:
+                final_verdict = VerificationVerdict.INCONCLUSIVE.value
             if inconclusive_reason is None:
                 # If we never attempted replay, that's the issue
                 if replays_attempted == 0:
@@ -493,6 +552,14 @@ def process_example(
             "time_seconds": elapsed_time
         }
     }
+    
+    # Add verification metrics from best verification result
+    if best_verification:
+        result["delta"] = best_verification.delta
+        result["delta_placebo"] = best_verification.delta_placebo
+        result["specificity"] = best_verification.specificity
+        result["stability"] = best_verification.stability
+        result["placebo_delta"] = best_verification.delta_placebo  # For metrics computation
     
     # Write per-example result
     per_example_path = output_dir / "per_example.jsonl"
@@ -622,10 +689,33 @@ def main():
                 "verdict": VerificationVerdict.INCONCLUSIVE.value
             })
     
+        # Load traces for accurate agent accuracy computation
+    traces_dict = {}
+    traces_file = output_dir / "traces_canonical.jsonl"
+    if traces_file.exists():
+        from .schemas import StepRecord
+        import json
+        with open(traces_file, 'r', encoding='utf-8') as f:
+            for line in f:
+                if line.strip():
+                    step = StepRecord.model_validate_json(line)
+                    if step.example_id not in traces_dict:
+                        traces_dict[step.example_id] = []
+                    traces_dict[step.example_id].append(step)
+        logger.info(f"Loaded traces for {len(traces_dict)} examples")
+    
     # Compute metrics
     logger.info("\nComputing metrics...")
-    metrics = compute_metrics(results, gold_labels if config.include_gold else None)
+    metrics = compute_metrics(
+        results, 
+        gold_labels if config.include_gold else None,
+        traces_dict if traces_dict else None
+    )
     write_metrics(metrics, output_dir / "aggregate_metrics.json")
+    
+    # Check for critical issues
+    no_replays = metrics.get("cost", {}).get("replays_per_example", 0) == 0.0
+    all_inconclusive = metrics.get("verification", {}).get("inconclusive_rate", 0.0) == 1.0
     
     # Write run summary
     summary = {
@@ -634,7 +724,11 @@ def main():
         "config": config.config,
         "total_examples": len(examples),
         "processed_examples": len(results),
-        "metrics": metrics
+        "metrics": metrics,
+        "warnings": {
+            "no_replays": no_replays,
+            "all_inconclusive": all_inconclusive
+        }
     }
     
     with open(output_dir / "run_summary.json", 'w', encoding='utf-8') as f:
@@ -646,7 +740,18 @@ def main():
     logger.info("\n" + "=" * 80)
     logger.info("ACD Run Complete")
     logger.info(f"Results written to: {output_dir}")
+    
+    # Warn about critical issues
+    if no_replays:
+        logger.error("CRITICAL: No replays executed. Pipeline may have issues.")
+    if all_inconclusive:
+        logger.warning("All verdicts are inconclusive. Check debug logs for details.")
+    
     logger.info("=" * 80)
+    
+    # Set exit code if critical issues
+    if no_replays:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

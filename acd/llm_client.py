@@ -157,7 +157,7 @@ class SimpleLLMClient(LLMClientInterface):
         max_new_tokens: Optional[int] = None,
         temperature: Optional[float] = None
     ) -> Dict[str, Any]:
-        """Generate JSON response using robust parsing."""
+        """Generate JSON response using robust parsing with enhanced extraction."""
         json_prompt = prompt
         if schema_hint:
             json_prompt += f"\n\n{schema_hint}"
@@ -166,6 +166,9 @@ class SimpleLLMClient(LLMClientInterface):
         json_system = system_prompt or "You are an expert at analyzing multi-agent conversation failures. Output valid JSON only."
         json_system += " Return ONLY valid JSON. Do not include markdown code blocks or explanations."
         
+        # Use the robust JSON parser utility
+        from .utils.json_parser import parse_llm_json
+        
         response_text = self.generate_text(
             json_prompt,
             system_prompt=json_system,
@@ -173,48 +176,15 @@ class SimpleLLMClient(LLMClientInterface):
             temperature=temperature
         )
         
-        # Parse JSON - try multiple strategies
-        parsed = None
-        
-        # Strategy 1: Try parsing the entire response
-        try:
-            parsed = json.loads(response_text)
-        except json.JSONDecodeError:
-            pass
-        
-        # Strategy 2: Try to find JSON object with balanced braces
-        if parsed is None:
-            start_idx = response_text.find('{')
-            if start_idx >= 0:
-                brace_count = 0
-                end_idx = start_idx
-                for i in range(start_idx, len(response_text)):
-                    if response_text[i] == '{':
-                        brace_count += 1
-                    elif response_text[i] == '}':
-                        brace_count -= 1
-                        if brace_count == 0:
-                            end_idx = i + 1
-                            break
-                
-                if end_idx > start_idx:
-                    try:
-                        parsed = json.loads(response_text[start_idx:end_idx])
-                    except json.JSONDecodeError:
-                        pass
-        
-        # Strategy 3: Try to extract from code blocks
-        if parsed is None:
-            import re
-            json_match = re.search(r'```(?:json)?\s*(\{.*?\})\s*```', response_text, re.DOTALL)
-            if json_match:
-                try:
-                    parsed = json.loads(json_match.group(1))
-                except json.JSONDecodeError:
-                    pass
+        # Parse using robust parser
+        parsed, parse_result = parse_llm_json(response_text, method_name, example_id)
         
         if parsed is None:
-            logger.warning(f"Failed to parse JSON from response: {response_text[:200]}")
+            logger.warning(
+                f"[{example_id}] Failed to parse JSON from {method_name}: "
+                f"strategy={parse_result.parse_strategy}, "
+                f"valid={parse_result.json_valid}"
+            )
             return {}
         
         return parsed

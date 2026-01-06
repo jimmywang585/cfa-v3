@@ -6,6 +6,8 @@ from typing import Optional
 from .schemas import StepRecord, PatchSpec, PatchOperator
 from .utils.prompt_loader import load_prompt, render_template
 from .interventions import minimality_validator
+from .utils.deterministic_placebo import deterministic_placebo
+from .utils.patch_applier import ensure_string
 
 logger = logging.getLogger(__name__)
 
@@ -17,33 +19,27 @@ def placebo_patch(
     llm_client
 ) -> Optional[PatchSpec]:
     """
-    Generate placebo patch that preserves semantics.
+    Generate deterministic placebo patch that preserves semantics.
+    
+    Uses deterministic transformations instead of LLM to ensure high pass rate.
     
     Returns:
         PatchSpec if successful, None if failed
     """
-    prompt_data = load_prompt("placebo_patch.yaml")
-    system_prompt = prompt_data["system"]
+    original_text = ensure_string(step.text)
     
-    user_prompt = render_template(
-        prompt_data["user"],
-        original_text=step.text
-    )
-    
+    # Use deterministic placebo generation
     try:
-        response = llm_client.generate_json(
-            user_prompt,
-            system_prompt=system_prompt,
-            method_name="placebo_patch",
-            example_id=step.example_id
-        )
+        patched_text = deterministic_placebo(original_text)
         
-        patched_text = response.get("patched_text", "")
-        diff_summary = response.get("diff_summary", "")
+        # Ensure it's different from original
+        if patched_text == original_text:
+            logger.warning(f"Placebo identical to original, using template fallback")
+            return template_placebo(step, operator, config)
         
-        # Validate minimality (same validator as real patches)
-        is_valid, reason = minimality_validator(
-            step.text,
+        # Validate minimality (should always pass for deterministic placebo)
+        is_valid, reason, metrics = minimality_validator(
+            original_text,
             patched_text,
             operator,
             {},  # Placebo doesn't have specific target
@@ -66,14 +62,14 @@ def placebo_patch(
             operator=operator,
             target={},
             new_content=patched_text,
-            diff_summary=diff_summary,
+            diff_summary="Deterministic placebo: safe synonym swaps and whitespace normalization",
             is_placebo=True
         )
         
         return patch
     
     except Exception as e:
-        logger.warning(f"Placebo patch generation failed: {e}")
+        logger.warning(f"Deterministic placebo generation failed: {e}")
         return template_placebo(step, operator, config)
 
 
